@@ -60,6 +60,9 @@
     {k:'later',       ico:'⏰', lbl:'Bel later terug',          hint:'Jij kiest de datum'},
     {k:'info',        ico:'✉️', lbl:'Info gemaild',             hint:'Mail gaat open · nabellen over 3 werkdagen'},
     {k:'afspraak',    ico:'🤝', lbl:'Afspraak gemaakt',         hint:'Fase "Gesprek ingepland" · telt voor je weekdoel', hoofd:true},
+    /* Tjeerd, 24 nov 2026: "nu geen behoefte, dan wil ik hem wel als lead
+       aanmaken, maar over een paar maanden opvolgen". */
+    {k:'nu_niet',     ico:'🗓️', lbl:'Nu geen behoefte',         hint:'Wordt lead · geparkeerd · opvolgen over 3 maanden (of jouw datum)'},
     {k:'geen_interesse', ico:'✕', lbl:'Geen interesse',         hint:'Klaar · geen nieuwe taak'}
   ];
   const UITKOMST = Object.fromEntries(UITKOMSTEN.map(u => [u.k, u]));
@@ -261,6 +264,15 @@
       extraInfo = await CRM.vraag('Wie is de beslisser?', {knop:'Vastleggen', placeholder:'Naam en functie (mag leeg)'});
     }
     let afspraak = null;
+    if(uk === 'nu_niet'){
+      await rust();
+      const d = new Date(); d.setMonth(d.getMonth() + 3);
+      while(d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+      afspraak = await kiesDatum('Wanneer opvolgen?',
+        'Het bedrijf komt als lead in het CRM, geparkeerd op "Project uitgesteld". Op deze datum staat de opvolging in je lijst. Standaard over 3 maanden; noemden ze een moment, kies dat.',
+        iso(d));
+      if(!afspraak) return;
+    }
     if(uk === 'later' || uk === 'afspraak'){
       await rust();
       afspraak = await kiesDatum(uk === 'afspraak' ? 'Wanneer is de kennismaking?' : 'Wanneer terugbellen?',
@@ -318,6 +330,7 @@
     const zin = {
       geen_gehoor: `Gebeld${wie}, geen gehoor (poging ${p} van ${MAX_POGINGEN})`,
       receptie: `Gebeld${wie}, receptie / niet de beslisser (poging ${p} van ${MAX_POGINGEN})${extraInfo?` — beslisser: ${extraInfo}`:''}`,
+      nu_niet: `Gebeld${wie} — nu geen behoefte, opvolgen op ${afspraak && CRM.fmtDate(afspraak.datum)}${afspraak && afspraak.notitie?`: ${afspraak.notitie}`:''}`,
       later: `Gebeld${wie} — terugbellen op ${afspraak && CRM.fmtDate(afspraak.datum)}${afspraak && afspraak.notitie?`: ${afspraak.notitie}`:''}`,
       info: `Gebeld${wie} — info gemaild`,
       afspraak: `Gebeld${wie} — kennismaking gepland op ${afspraak && CRM.fmtDate(afspraak.datum)}${afspraak && afspraak.tijd?' om '+afspraak.tijd:''}${afspraak && afspraak.notitie?`: ${afspraak.notitie}`:''}`,
@@ -344,6 +357,10 @@
       else geparkeerd = await parkeer(k, `${MAX_POGINGEN}× geen gehoor`);
     }
     if(uk === 'later') await taak(klant, ctx.contactId, `Bel ${n} terug — afgesproken`, afspraak.datum, 'hoog');
+    if(uk === 'nu_niet'){
+      await taak(klant, ctx.contactId, `Opvolgen ${n} — had eerder geen behoefte${afspraak.notitie ? ' (' + afspraak.notitie + ')' : ''}`, afspraak.datum);
+      await parkeer(k, 'nu geen behoefte, opvolgen ' + CRM.fmtDate(afspraak.datum));
+    }
     if(uk === 'info') await taak(klant, ctx.contactId, `Nabellen ${n} — info gemaild`, werkdagenErbij(3));
     if(uk === 'afspraak'){
       await taak(klant, ctx.contactId, `Kennismaking ${klant}${afspraak.tijd?' om '+afspraak.tijd:''}`, afspraak.datum, 'hoog');
