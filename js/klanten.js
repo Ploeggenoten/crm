@@ -967,22 +967,11 @@ function kaart(mount, acties, naam){
     else CRM.toast('Geen telefoonnummer bij deze klant of het hoofdcontact', 'err');
     if(wa) logVia(k,'whatsapp','Wat heb je geappt?');
   };
-  /* Mailen: met Outlook-koppeling schrijf je de mail hier (en wordt hij
-     vanzelf gelogd); zonder koppeling leg je vast wat je buiten het CRM
-     hebt gemaild. Handmatig loggen blijft in de tab Activiteiten. */
-  mount.querySelector('#k_mail').onclick    = () => {
-    const hoofd = (CRM.state.contacten||[]).filter(x => x.klant === k.naam && x.email)
-      .sort((a,b) => (b.hoofd?1:0) - (a.hoofd?1:0))[0];
-    const adres = k.email || (hoofd && hoofd.email) || '';
-    if(CRM.mailUI.actief() && adres){
-      CRM.mailUI.opstellen({aan:adres, wie:k.naam, set:'klant',
-        ctx:{voornaam: hoofd && !k.email ? voornaamVan(hoofd.naam) : '', klant:k.naam},
-        entiteit:'klant', ref:k.naam,
-        na(){ tabActief = 'activiteiten'; CRM.render(); }});
-      return;
-    }
-    logVia(k,'mail','Waarover ging de mail?');
-  };
+  /* Mailen: altijd het opstelvenster, in elke fase (Tjeerd, 1 dec 2026).
+     Voorheen viel de knop zonder adres of koppeling stil terug op "waarover
+     ging de mail?". Achteraf vastleggen kan nog bij de uitkomstknoppen. */
+  mount.querySelector('#k_mail').onclick    = () => CRM.mailUI.aanKlant(k.naam,
+    () => { tabActief = 'activiteiten'; CRM.render(); });
   mount.querySelector('#k_plan').onclick    = () => planModal(k);
   mount.querySelector('#k_notitie').onclick = () => logVia(k,'notitie','Wat wil je onthouden? Tip: @collega stuurt diegene een melding.');
   mount.querySelector('#k_taak').onclick    = () => nieuweTaak(k);
@@ -4907,8 +4896,70 @@ async function mailVoor(adressen, aantal){
   }).sort((a, b) => new Date(b.op) - new Date(a.op)).slice(0, aantal);
 }
 
+/* Contactpersonen met een mailadres bij een bedrijf, hoofdcontact eerst. */
+function mailContacten(klant){
+  return (CRM.state.contacten||[]).filter(c => c.klant === klant && String(c.email||'').trim())
+    .sort((a,b) => (b.hoofd?1:0) - (a.hoofd?1:0));
+}
+
+/* Outlook nog niet verbonden. Voorheen opende dan ongemerkt de mailapp van de
+   computer, zonder handtekening en zonder spoor in het CRM. */
+function eerstVerbinden(opts){
+  CRM.modal.open(`
+    <div class="modal-h"><div class="h2">Verbind eerst je Outlook</div></div>
+    <div class="modal-b"><p class="sub" style="margin:0">Dan gaat de mail vanuit het CRM met jouw handtekening en staat hij meteen in de tijdlijn. Dit hoef je maar een keer te doen.</p></div>
+    <div class="modal-f">
+      <button class="btn sub" id="ev_app">Gewone mailapp (zonder handtekening)</button><span class="spacer"></span>
+      <button class="btn ghost" data-mclose>Annuleren</button>
+      <button class="btn" id="ev_ok">Outlook verbinden</button></div>`, {onOpen(m){
+    m.querySelector('#ev_app').onclick = () => { CRM.modal.close(); CRM.mailUI.opstellen(Object.assign({}, opts, {zonderOutlook:true})); };
+    m.querySelector('#ev_ok').onclick = async ev => {
+      const knop = ev.currentTarget; knop.disabled = true;
+      const ok = await CRM.outlook.verbind();
+      knop.disabled = false;
+      if(ok && mailAan()) CRM.mailUI.opstellen(opts);
+    };
+  }});
+}
+
+/* Elk mailadres van een klant of contactpersoon opent het opstelvenster, op
+   welk scherm het ook staat (kop, gegevens, contactlijst, vacature). Voorheen
+   deden alleen een paar plekken dat en ging de rest naar de mailapp van de
+   computer, zonder handtekening. Niet binnen een venster: het opstelvenster
+   zou dat overschrijven. Kandidaten en recruitmentleads houden hun eigen gedrag. */
+document.addEventListener('click', e => {
+  const a = e.target.closest?.('a[href^="mailto:"]');
+  if(!a || a.dataset.mailvast || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+  if(!CRM.outlook?.beschikbaar?.() || a.closest('#modal')) return;
+  let adres = a.getAttribute('href').slice(7).split('?')[0];
+  try{ adres = decodeURIComponent(adres); }catch(_){}
+  const kl = s => String(s||'').trim().toLowerCase();
+  if(!adres) return;
+  const hier = a.closest('[data-ct]')?.dataset.ct;
+  const cs = (CRM.state.contacten||[]).filter(c => kl(c.email) === kl(adres));
+  let pad = ''; try{ pad = decodeURIComponent(location.hash); }catch(_){}
+  const c = cs.find(x => String(x.id) === String(hier)) || cs.find(x => x.klant && pad.includes(x.klant)) || cs[0];
+  const k = c ? null : (CRM.state.clients||[]).find(x => kl(x.email) === kl(adres));
+  if(!c && !k) return;
+  e.preventDefault(); e.stopPropagation();
+  CRM.mailUI.opstellen(c
+    ? {aan:adres, wie:`${c.naam}${c.klant ? ' — ' + c.klant : ''}`, set:'klant', ctx:{voornaam:voornaamVan(c.naam), klant:c.klant||''},
+       entiteit:'contact', ref:String(c.id), na(){ if(!CRM.drawer._aan) CRM.render(); }}
+    : {aan:adres, wie:k.naam, set:'klant', ctx:{klant:k.naam}, entiteit:'klant', ref:k.naam, na(){ if(!CRM.drawer._aan) CRM.render(); }});
+}, true);
+
 CRM.mailUI = {
   actief: mailAan,
+
+  /* Mail vanaf een bedrijf: klantkaart én zijpaneel van het salesbord. Het
+     hoofdcontact staat klaar (een persoon leest beter dan info@), de andere
+     contactpersonen kies je in het venster zelf. */
+  aanKlant(naam, na){
+    const k = CRM.klant(naam) || {naam};
+    const c = mailContacten(naam)[0];
+    CRM.mailUI.opstellen({aan: c ? c.email : (k.email || ''), wie: naam, set:'klant',
+      ctx:{klant:naam}, entiteit:'klant', ref:naam, na});
+  },
 
   /* Leeg blok. Geen koppeling of geen adres → lege string: dan staat er
      niets op het scherm dat we toch niet kunnen waarmaken. Sinds de
@@ -4945,6 +4996,7 @@ CRM.mailUI = {
             ctx:{voornaam,mij,klant,functie,kandidaat}, entiteit, ref, na} */
   opstellen(opts = {}){
     const aan = String(opts.aan || '').trim();
+    if(!mailAan() && CRM.outlook?.beschikbaar?.() && !opts.zonderOutlook) return eerstVerbinden(opts);
     if(!mailAan()){
       /* Zonder Outlook-koppeling: mailto, mét de tekst als die er is
          (bijv. de conceptmail na "Info gemaild"). */
@@ -4956,6 +5008,15 @@ CRM.mailUI = {
     const set = SJABLONEN[opts.set] || [];
     const ctx = Object.assign({mij: CRM.me()}, opts.ctx || {});
     const adressen = s => String(s||'').split(/[;,]/).map(x => x.trim()).filter(Boolean);
+    const zelfde = (a,b) => String(a||'').trim().toLowerCase() === String(b||'').trim().toLowerCase();
+    /* Contactpersonen van dit bedrijf (en het algemene adres), één klik om
+       aan of uit te zetten. Wie in Aan staat bepaalt de aanhef van het
+       sjabloon en op wiens kaart de mail wordt vastgelegd. */
+    const contacten = opts.set === 'klant' && ctx.klant ? mailContacten(ctx.klant) : [];
+    const algemeen = opts.set === 'klant' && ctx.klant ? ((CRM.klant(ctx.klant)||{}).email || '') : '';
+    const keuzes = contacten.map(c => ({naam:c.naam, email:c.email, hint:c.functie||''}))
+      .concat(algemeen && !contacten.some(c => zelfde(c.email, algemeen)) ? [{naam:'Algemeen', email:algemeen, hint:algemeen}] : []);
+    const inAan = lijst => contacten.filter(c => lijst.some(a => zelfde(a, c.email)));
 
     /* Opgemaakt als een mail (Tjeerd, 3 nov 2026: "best wel klein, ik wil
        dat het echt lijkt op een mail"): Van/Aan/CC/Onderwerp als kopregels,
@@ -4970,7 +5031,9 @@ CRM.mailUI = {
             set.map((s,i) => `<option value="${i}">${h(s.lbl)}</option>`).join('')}</select></label>` : ''}</div>
       <div class="mv-kop">
         ${van ? `<div class="mv-r"><span class="mv-l">Van</span><span class="mv-van">${h(van)}</span></div>` : ''}
-        <div class="mv-r"><label class="mv-l" for="ml_aan">Aan</label><input type="text" id="ml_aan" value="${h(aan)}"></div>
+        <div class="mv-r"><label class="mv-l" for="ml_aan">Aan</label><input type="text" id="ml_aan" value="${h(aan)}" placeholder="naam@bedrijf.nl"></div>
+        ${keuzes.length > 1 || (keuzes.length && !aan) ? `<div class="mv-r mv-kies"><span class="mv-l"></span><div class="mv-wie">${
+          keuzes.map((c,i) => `<button type="button" class="chip btn-like" data-mlwie="${i}" title="${h([c.hint, c.email].filter(Boolean).join(' · '))}">${h(c.naam)}</button>`).join('')}</div></div>` : ''}
         <div class="mv-r"><label class="mv-l" for="ml_cc">CC</label><input type="text" id="ml_cc" value=""></div>
         <div class="mv-r mv-ond"><input type="text" id="ml_ond" value="${h(opts.onderwerp || '')}" placeholder="Onderwerp"></div>
       </div>
@@ -4980,12 +5043,25 @@ CRM.mailUI = {
       </div>
       <div class="mv-f"><span class="meta">Gaat via jouw Outlook${CRM.outlook.handtekeningUrl?.() ? ', met je handtekening' : ''}</span>
         <span class="spacer"></span>
+        <button type="button" class="btn sub" id="ml_terug" style="display:none">Vorige tekst terug</button>
         <button class="btn ghost" data-mclose>Annuleren</button>
         <button class="btn" id="ml_send">Versturen</button></div>
     </div>`, {onOpen(m){
       const sj  = m.querySelector('#ml_sj');
       const ond = m.querySelector('#ml_ond');
       const tk  = m.querySelector('#ml_tekst');
+      const terug = m.querySelector('#ml_terug');
+      const aanVeld = m.querySelector('#ml_aan');
+      const knoppen = [...m.querySelectorAll('[data-mlwie]')];
+      const kleur = () => { const l = adressen(aanVeld.value);
+        knoppen.forEach(b => b.classList.toggle('green', l.some(a => zelfde(a, keuzes[+b.dataset.mlwie].email)))); };
+      knoppen.forEach(b => b.onclick = () => {
+        const e = keuzes[+b.dataset.mlwie].email, l = adressen(aanVeld.value);
+        const rest = l.filter(a => !zelfde(a, e));
+        aanVeld.value = (rest.length < l.length ? rest : l.concat(e)).join('; ');
+        kleur();
+      });
+      aanVeld.addEventListener('input', kleur); kleur();
       /* Het blad groeit mee met de tekst, net als in Outlook. */
       const groei = () => { tk.style.height = 'auto'; tk.style.height = Math.max(260, tk.scrollHeight + 4) + 'px'; };
       tk.addEventListener('input', groei); setTimeout(groei, 0);
@@ -4995,12 +5071,18 @@ CRM.mailUI = {
       if(sj) sj.onchange = async () => {
         const s = set[Number(sj.value)];
         if(!s){ return; }
-        if(tk.value.trim() && !await CRM.bevestig('Sjabloon toepassen?',
-              'De tekst die je nu hebt getypt wordt vervangen.')){
-          sj.value = ''; return;
+        /* Geen bevestigvraag: CRM.bevestig gebruikt ditzelfde venster en
+           veegde daarmee de hele mail weg. Wel een weg terug. */
+        if(tk.value.trim()){
+          const oud = {t:tk.value, o:ond.value};
+          terug.style.display = '';
+          terug.onclick = () => { tk.value = oud.t; ond.value = oud.o; sj.value = ''; terug.style.display = 'none'; groei(); tk.focus(); };
         }
-        ond.value = s.onderwerp(ctx);
-        tk.value  = s.tekst(ctx);
+        const wie = inAan(adressen(aanVeld.value))[0];
+        const c2 = contacten.length ? Object.assign({}, ctx, {voornaam: wie ? voornaamVan(wie.naam)
+          : (zelfde(aanVeld.value, aan) ? ctx.voornaam : '')}) : ctx;
+        ond.value = s.onderwerp(c2);
+        tk.value  = s.tekst(c2);
         groei(); tk.focus();
       };
 
@@ -5017,10 +5099,13 @@ CRM.mailUI = {
                                        onderwerp, tekst});
           CRM.modal.close();
           CRM.toast('Mail verstuurd','ok');
-          if(opts.entiteit && opts.ref){
-            await CRM.logActiviteit(opts.entiteit, String(opts.ref), 'mail',
-              'Mail verstuurd: ' + (onderwerp || '(geen onderwerp)'));
-          }
+          const regel = 'Mail verstuurd: ' + (onderwerp || '(geen onderwerp)');
+          const gemaild = inAan(lijstAan);
+          if(gemaild.length) for(const c of gemaild) await CRM.logActiviteit('contact', String(c.id), 'mail', regel);
+          /* Vanaf een contactkaart, maar deze persoon staat niet in Aan: dan
+             hoort de mail bij het bedrijf, niet bij hem of haar. */
+          else if(opts.entiteit === 'contact' && contacten.length) await CRM.logActiviteit('klant', ctx.klant, 'mail', regel + ' aan ' + lijstAan.join(', '));
+          else if(opts.entiteit && opts.ref) await CRM.logActiviteit(opts.entiteit, String(opts.ref), 'mail', regel);
           if(typeof opts.na === 'function') opts.na();
         }catch(e){
           knop.disabled = false; knop.textContent = 'Versturen';
@@ -5035,6 +5120,7 @@ CRM.mailUI = {
   bindLinks(root, opts = {}){
     if(!mailAan() || !root) return;
     root.querySelectorAll('a[href^="mailto:"]').forEach(a => {
+      a.dataset.mailvast = '1';   // eigen venster: de algemene afhandeling hieronder slaat hem over
       a.onclick = e => {
         e.preventDefault(); e.stopPropagation();
         CRM.mailUI.opstellen(Object.assign({}, opts,

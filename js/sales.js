@@ -1018,7 +1018,8 @@ function openKlant(naam){
 
 function tekenDrawer(dr, naam){
   const k = CRM.klant(naam); if(!k) return;
-  const acts = CRM.activiteitenVoor('klant', naam);
+  const acts = CRM.activiteitenVoor('klant', naam)
+    .concat(contactenVan(naam).flatMap(c => CRM.activiteitenVoor('contact', c.id)));
   const taken = takenVan(naam);
   /* Geen kansen-tab meer: kansen zijn als apart begrip afgeschaft
      (Tjeerd, 4 aug 2026). */
@@ -1049,6 +1050,7 @@ function tekenDrawer(dr, naam){
     </div>
     <div class="drawer-f">
       <button class="btn ghost" data-volledig>Volledige klantkaart openen →</button>
+      <button class="btn ghost" data-mail>Mailen</button>
       <button class="btn ghost" data-plan>Inplannen</button>
       <div class="spacer"></div>
       <label class="meta" for="sd_fase">Fase</label>
@@ -1066,6 +1068,7 @@ function tekenDrawer(dr, naam){
      dát gaat wél goed omdat het geen extra stap terugdraait.
      (Tjeerd, 11 aug 2026: "de knop volledige klantkaart openen doet het niet.") */
   dr.querySelector('[data-volledig]').onclick = () => CRM.ga('klanten',{id:naam});
+  dr.querySelector('[data-mail]').onclick = () => CRM.mailUI.aanKlant(naam, () => { dTab = 'activiteiten'; tekenDrawer(dr, naam); });
   dr.querySelector('[data-plan]').onclick = () => planKennismaking(k, () => tekenDrawer(dr, naam));
   dr.querySelector('#sd_fase').onchange = e => { zetFase(naam, e.target.value).then(()=>tekenDrawer(dr,naam)); };
 
@@ -1111,7 +1114,7 @@ function tabInhoud(naam){
             <div class="meta num" style="text-align:right">${c.telefoon
               ? `<a href="tel:${h(String(c.telefoon).replace(/\s/g,''))}">${h(c.telefoon)}</a> · <a href="${h(CRM.waHref(c.telefoon))}" target="_blank" rel="noopener" title="Open WhatsApp (Web) bij dit nummer">wa</a>
                  · <a href="#" data-geengehoor="${h(c.id)}" title="Legt de belpoging vast en zet een WhatsApp-appje klaar">geen gehoor</a>`
-              : ''}<br>${h(c.email||'')}</div></div>`).join('')
+              : ''}<br>${c.email ? `<a href="mailto:${h(c.email)}" data-ct="${h(c.id)}">${h(c.email)}</a>` : ''}</div></div>`).join('')
           : CRM.ui.leeg('Nog geen contactpersoon','Contactpersonen beheer je op de volledige klantkaart.',
               '<button class="btn ghost" data-volledig2>Klantkaart openen →</button>')}</div></div>
 
@@ -1122,8 +1125,10 @@ function tabInhoud(naam){
   }
 
   if(dTab==='activiteiten'){
+    /* Ook wat bij een contactpersoon is vastgelegd: een mail hangt aan de persoon. */
     const items = CRM.activiteitenVoor('klant', naam)
-      .slice().sort((a,b)=>String(b.op).localeCompare(String(a.op)))
+      .concat(contactenVan(naam).flatMap(c => CRM.activiteitenVoor('contact', c.id)))
+      .sort((a,b)=>String(b.op).localeCompare(String(a.op)))
       .map(a=>{ const s = CRM.ACT_SOORTEN[a.soort]||{lbl:a.soort};
         return {titel:s.lbl+(a.door?' · '+a.door:''), wanneer:CRM.geleden(a.op), tekst:a.tekst}; });
     return `<div class="row tight s-actbar">
