@@ -140,6 +140,9 @@
 .cvg-onder{
   margin-top:15px;font-size:16px;font-weight:700;color:var(--olive);letter-spacing:-.005em;
 }
+/* E-mailadres, alleen als de AM het aanvinkt (js/cv.js, o.email). */
+.cvg-mail{margin-top:8px;font-size:13px;font-weight:600;color:var(--muted)}
+.cvg-mail b{font-weight:700;color:var(--ink)}
 /* Deelstreep: 70% donker olijf, 30% lime, van rand tot rand. */
 .cvg-balk{display:flex;height:8px;margin:25px -13mm 0}
 .cvg-balk > i{flex:0 0 70%;background:var(--olive-d)}

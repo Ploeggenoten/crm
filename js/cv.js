@@ -9,7 +9,10 @@
    Uitgangspunten:
    - Nooit fee, marge, tarief of kanswaarde op het vel. Salariswens
      alleen achter een expliciete schakelaar (standaard uit).
-   - Geen telefoon/e-mail op het vel: "Contact via Ploeggenoten".
+   - Geen telefoon op het vel: "Contact via Ploeggenoten". Het
+     e-mailadres van de kandidaat alleen als de AM het per cv aanvinkt
+     (Tjeerd, 2 dec 2026) — standaard uit en niet onthouden, zodat een
+     anoniem cv nooit per ongeluk met adres de deur uit gaat.
    - Standaard alleen de VOORNAAM — dat is het anonimiseringsniveau
      van het bestaande profiel. Volledig naamloos kan ook.
    - Eén model (bouwModel) voedt zowel het vel als de platte tekst.
@@ -53,7 +56,8 @@ function laadOpts(){
     naamStand: stand,
     salaris: !!b.salaris,          /* nooit "aan" tenzij expliciet gezet */
     aan: Object.assign({}, STD.aan, (b.aan && typeof b.aan === 'object') ? b.aan : {}),
-    schets:'', sector:''           /* horen bij één voorstel, niet onthouden */
+    schets:'', sector:'',          /* horen bij één voorstel, niet onthouden */
+    email:false                    /* idem: elk cv begint anoniem */
   };
 }
 function bewaarOpts(o){
@@ -138,6 +142,10 @@ function scrub(tekst, naam, stand){
   s = s.replace(/[ \t]{2,}/g, ' ');
   return s.replace(/(^|[.!?]\s+)de kandidaat/g, (m, p) => p + 'De kandidaat').trim();
 }
+
+/* Alleen een adres dat er als e-mailadres uitziet mag op het vel. */
+const MAIL_OK = /^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i;
+function kandMail(c){ const m = t(c && c.email); return MAIL_OK.test(m) ? m : ''; }
 
 function referentie(id){
   const s = String(id || '');
@@ -304,6 +312,7 @@ function bouwModel(c, ctx, o){
     opl:    oplijst,
     regels: regels,
     oplLabel: oplijst.length ? 'Opleiding' : 'Achtergrond',
+    email: o.email ? kandMail(c) : '',
     datum: CRM.fmtDate(CRM.todayISO()),
     door:  CRM.me()
   };
@@ -410,6 +419,7 @@ function kopHtml(m){
       <h1 class="cvg-naam${m.naam.length > 12 ? ' lang' : ''}">${h(m.naam)}</h1>
       ${m.stand === 'geen' ? `<div class="cvg-ref num">Ref. ${h(m.ref)}</div>` : ''}
       ${m.onder.length ? `<div class="cvg-onder">${m.onder.map(x => h(x)).join(' · ')}</div>` : ''}
+      ${m.email ? `<div class="cvg-mail">E-mail · <b>${h(m.email)}</b></div>` : ''}
       <div class="cvg-balk"><i></i><b></b></div>
     </div>`;
 }
@@ -522,6 +532,7 @@ function velTekst(m){
   uit.push(m.naam.toUpperCase() + (m.stand === 'geen' ? '  (ref. ' + m.ref + ')' : ''));
   if(m.onder.length) uit.push(m.onder.join(' · '));
   if(m.pil) uit.push(m.pil);
+  if(m.email) uit.push('E-mail: ' + m.email);
   if(m.schets){ uit.push(''); uit.push(m.schets); }
   if(m.leeg){ uit.push(''); uit.push('Van deze kandidaat staan nog geen profielgegevens in het systeem.'); }
   if(m.werk.length){
@@ -566,6 +577,16 @@ function zijkantHtml(c, o, er, werk, ctx = {}){
         `<button type="button" data-stand="${h(s.k)}" class="${o.naamStand === s.k ? 'on' : ''}">${h(s.lbl)}</button>`).join('')}</div>
       <div class="meta" style="margin-top:8px">Standaard alleen de voornaam — geen achternaam, geen adres,
         geen telefoon of e-mail. "Naamloos" vervangt de naam door een referentie.</div>
+    </div>
+
+    <div class="cvg-blok">
+      <div class="label">Contactgegevens</div>
+      ${kandMail(c)
+        ? `<label class="check"><input type="checkbox" id="cvg_mail" ${o.email ? 'checked' : ''}> E-mailadres tonen</label>
+           <div class="meta">${h(kandMail(c))} — staat standaard uit, het cv blijft dan anoniem.</div>`
+        : t(c.email)
+          ? `<div class="meta" style="color:var(--oranje)">Het e-mailadres op de kandidaatkaart klopt niet (${h(t(c.email))}). Pas het daar aan om het op het cv te kunnen zetten.</div>`
+          : `<div class="meta">Geen e-mailadres op de kandidaatkaart. Vul het daar in om het op het cv te kunnen zetten.</div>`}
     </div>
 
     <div class="cvg-blok">
@@ -798,7 +819,7 @@ function open(kandidaat, opts){
     if(model.fotoPad) CRM.opslag.vulAfbeeldingen(velEl);
     const stand = NAAM_STANDEN.find(s => s.k === o.naamStand);
     standEl.textContent = 'Naam: ' + (stand ? stand.lbl.toLowerCase() : '') +
-      ' · geen contactgegevens op het vel' + (model.leeg ? ' · weinig gegevens beschikbaar' : '');
+      (model.email ? ' · e-mailadres op het vel' : ' · geen contactgegevens op het vel') + (model.leeg ? ' · weinig gegevens beschikbaar' : '');
     requestAnimationFrame(schaalBij);
   }
   function tekenZij(){
@@ -814,6 +835,8 @@ function open(kandidaat, opts){
     });
     const sal = zijEl.querySelector('#cvg_sal');
     if(sal) sal.onchange = () => { o.salaris = sal.checked; bewaarOpts(o); teken(); };
+    const mail = zijEl.querySelector('#cvg_mail');
+    if(mail) mail.onchange = () => { o.email = mail.checked; teken(); };
     zijEl.querySelectorAll('[data-deel]').forEach(inp => inp.onchange = () => {
       o.aan[inp.dataset.deel] = inp.checked; bewaarOpts(o); teken();
     });
@@ -977,7 +1000,7 @@ async function afdrukken(c, ctx, o){
   const waar = ctx.vac ? ' voor ' + t(ctx.vac.functie) + (ctx.klant ? ' bij ' + ctx.klant : '') : '';
   try{
     await CRM.logActiviteit('kandidaat', c.id, 'doc',
-      'Kandidaatprofiel gemaakt (' + String(stand).toLowerCase() + ')' + waar + '.');
+      'Kandidaatprofiel gemaakt (' + String(stand).toLowerCase() + (o.email && kandMail(c) ? ', met e-mailadres' : '') + ')' + waar + '.');
   }catch(e){ console.warn('activiteit loggen', e); }
 }
 
