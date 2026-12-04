@@ -449,8 +449,13 @@
 /* Vaardigheid weghalen: kruisje in de chip zelf, gedempt tot je erover
    gaat — anders leest een rij chips als een rij sluitknoppen. */
 .kd-skills{margin-top:2px}
-.kd-skill{padding-right:5px}
-.kd-skillweg{background:none;border:0;cursor:pointer;color:var(--muted);
+/* Een (per ongeluk) lange tekst liep door tot achter de rest van de kaart
+   en nam het kruisje mee, zodat hij niet meer weg te halen was (Tjeerd,
+   3 dec 2026). Nu: chip nooit breder dan de kolom, tekst afgekapt met …
+   (volledige tekst bij aanwijzen) en het kruisje staat er altijd naast. */
+.kd-skill{padding-right:5px;max-width:100%;min-width:0}
+.kd-skilltxt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kd-skillweg{background:none;border:0;cursor:pointer;color:var(--muted);flex:0 0 auto;
   font-size:14px;line-height:1;padding:0 2px;margin-left:5px}
 .kd-skillweg:hover{color:var(--oranje)}
 

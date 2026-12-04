@@ -2308,7 +2308,7 @@ function ervaringHtml(c){
       <div class="kd-ervkop"><span class="label">Vaardigheden</span>
         <button class="btn sub sm" id="c_skillnieuw">+ Toevoegen</button></div>
       ${skills.length?`<div class="row tight kd-skills kd-sleep" data-sleep="skills">${skills.map((s,i)=>
-        `<span class="chip kd-skill" draggable="true" data-i="${i}" title="Sleep om de volgorde te wijzigen">${h(s)}<button type="button" class="kd-skillweg" data-skillweg="${i}"
+        `<span class="chip kd-skill" draggable="true" data-i="${i}" title="${h(s)} — sleep om de volgorde te wijzigen"><span class="kd-skilltxt">${h(s)}</span><button type="button" class="kd-skillweg" data-skillweg="${i}"
            title="Verwijderen" aria-label="Verwijder ${h(s)}">×</button></span>`).join('')}</div>`
         :'<p class="meta kd-ervnog">Nog geen vaardigheden — bijvoorbeeld orderpicken, lassen of WMS-ervaring.</p>'}
 
@@ -2317,7 +2317,7 @@ function ervaringHtml(c){
       <div class="kd-ervkop"><span class="label">Talen</span>
         <button class="btn sub sm" id="c_taalnieuw">+ Toevoegen</button></div>
       ${talen.length?`<div class="row tight kd-skills kd-sleep" data-sleep="talen">${talen.map((s,i)=>
-        `<span class="chip kd-skill" draggable="true" data-i="${i}" title="Sleep om de volgorde te wijzigen">${h(s)}<button type="button" class="kd-skillweg" data-taalweg="${i}"
+        `<span class="chip kd-skill" draggable="true" data-i="${i}" title="${h(s)} — sleep om de volgorde te wijzigen"><span class="kd-skilltxt">${h(s)}</span><button type="button" class="kd-skillweg" data-taalweg="${i}"
            title="Verwijderen" aria-label="Verwijder ${h(s)}">×</button></span>`).join('')}</div>`
         :'<p class="meta kd-ervnog">Nog geen talen — bijvoorbeeld Nederlands, Engels of Pools.</p>'}
     </div></div>`;
