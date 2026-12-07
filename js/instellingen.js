@@ -740,7 +740,11 @@ async function vulFormulieren(mount){
      terugkoppelen van oude leads, én omdat de waakhond juist moet kunnen
      zien dat een lopende campagne aan een dichte vacature hangt. */
   const opAlfabet = (a,b) => ((a.functie||'')+' · '+(a.klant||'')).localeCompare((b.functie||'')+' · '+(b.klant||''), 'nl');
-  const alleVacsSort = (CRM.state.vacs||[]).slice().sort(opAlfabet);
+  /* Alleen vacatures met een echt id: een vacature zonder id gaf de optie
+     value "undefined", en die tekst kwam als vacature_id in
+     lead_formulieren terecht (Operator - Burgsiroop + Vraag, 7 dec 2026) —
+     dan vindt de bot geen vacature en appt hij niet. */
+  const alleVacsSort = (CRM.state.vacs||[]).filter(v => v && v.id != null && String(v.id) !== 'undefined' && String(v.id).trim() !== '').slice().sort(opAlfabet);
   const vacs  = alleVacsSort.filter(v => (v.status||'Open') === 'Open');
   const dicht = alleVacsSort.filter(v => (v.status||'Open') !== 'Open');
   const optie = (v, huidig) => `<option value="${h(String(v.id))}" ${String(huidig)===String(v.id)?'selected':''}>${h((v.functie||'?') + ' · ' + (v.klant||'?'))}${(v.status||'Open')!=='Open' ? ` — ${h(v.status)}` : ''}</option>`;
@@ -1025,6 +1029,8 @@ async function vulFormulieren(mount){
     return true;
   };
   CRM.$$('[data-form]', el).forEach(sel => sel.onchange = async () => {
+    if(/^(undefined|null)$/.test(sel.value))
+      return CRM.toast('Deze vacature heeft nog geen id — ververs de pagina en kies hem opnieuw', 'err');
     if(await bewaar(sel.dataset.form, {vacature_id: sel.value})){
       /* Retro-koppeling (Tjeerd, 3 sep 2026: "allemaal handmatig koppelen
          heeft geen zin"): de trigger koppelt alleen bij binnenkomst, dus
