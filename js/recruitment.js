@@ -2531,6 +2531,14 @@ async function ggMailInhalen(){
 
 /* Nog een poging noteren zonder de status te veranderen. */
 async function noteerPoging(lead, sleutel, notitie){
+  /* Een vergeefse belpoging bij een lead op Nieuw ís een statuswissel naar
+     Geen gehoor (Tjeerd, 8 dec 2026: "alle leads die ik al gebeld heb horen
+     niet opnieuw als nieuw te staan"). Via 'Belpoging noteren' bleef de
+     status op Nieuw staan — met opvolgdatum morgen kwam de lead dan de
+     volgende ochtend weer tussen de nieuwe leads. pasStatusToe telt de
+     poging, logt 'Gebeld, geen gehoor (poging N)' en plant de belcadans. */
+  if(sleutel === 'bel' && CRM.leadIs(lead && lead.status, 'Nieuw'))
+    return pasStatusToe(lead, 'Geen gehoor', notitie);
   const w = WW_BLIJF[sleutel]; if(!w) return false;
   const poging = (w.soort === 'bel' ? belPogingen(lead.id) + 1 : 0);
   const patch = {laatst_actie:new Date().toISOString()};
