@@ -2438,6 +2438,40 @@ function geenGehoorAppje(l, taal, opts = {}){
   })();
 }
 
+/* Cv-verzoek-appje (Tjeerd, 8 dec 2026: "vaak hebben mensen nog geen cv
+   gestuurd als ik ze gebeld heb — een knop, net als belpoging noteren, die
+   een appje klaarzet: leuk je gesproken te hebben, graag ontvang ik je cv.
+   Ik klik, hij gaat via WhatsApp Web, maar wel op maat van die vacature").
+   Zelfde route als het geen-gehoor-appje: eigen WhatsApp via wa.me, de AM
+   drukt zelf op verzenden. Functietitel ja, klantnaam nooit. Status blijft
+   staan; wel een log in de tijdlijn en (als er nog niets staat) een
+   opvolgdatum over 2 werkdagen om te checken of het cv binnen is. */
+const CV_APP = 'app:cv-verzoek';
+function cvAppje(l, taal){
+  const url = waLink(l.telefoon);
+  if(!url) return CRM.toast('Geen telefoonnummer — appen kan niet', 'err');
+  const heeftCv = !!l.cv || /^https?:/i.test(String(l.cv_url || '').trim());
+  if(heeftCv && !confirm('Er zit al een cv bij deze sollicitant. Toch om een (nieuw) cv vragen?')) return;
+  const en = taal === 'en';
+  const vn = String(leadNaam(l) || '').trim().split(/\s+/)[0] || '';
+  let am = (CRM.profile && CRM.profile.naam) || CRM.me() || '';
+  if(CRM.naamNorm(am) === CRM.naamNorm('Rajesh')) am = 'Bryan';
+  const v = vacVan(l);
+  const vac = (v && v.functie) || losFunctie(l) || '';
+  const txt = en
+    ? `Hi${vn ? ' ' + vn : ''}! Nice talking to you just now about ${vac ? `the "${vac}" vacancy` : 'the vacancy'}. As discussed: could you send me your CV? A PDF or a photo of it here on WhatsApp is perfectly fine. Then I'll get started for you right away. Regards, ${am} (Ploeggenoten)`
+    : `Hoi${vn ? ' ' + vn : ''}! Leuk je net gesproken te hebben over ${vac ? `de vacature "${vac}"` : 'de vacature'}. Zoals besproken: zou je je cv naar me willen sturen? Een pdf of een foto ervan hier in WhatsApp is prima. Dan ga ik er meteen voor je mee aan de slag. Groet, ${am} (Ploeggenoten)`;
+  window.open(url + '?text=' + encodeURIComponent(txt), '_blank', 'noopener');
+  (async () => {
+    await CRM.logActiviteit('lead', l.id, 'app', `Cv-verzoek-appje klaargezet (eigen WhatsApp${en ? ', Engels' : ''})`, {opvolging:CV_APP});
+    const patch = {laatst_actie:new Date().toISOString()};
+    if(!l.opvolgen_op) patch.opvolgen_op = volgendeBeldag(2);
+    await bewaarLead(l, patch);
+    CRM.toast('Cv-appje klaargezet in WhatsApp' + (patch.opvolgen_op ? ' — over 2 werkdagen checken of het binnen is' : ''), 'ok');
+    tekenKop(); tekenLijst();
+  })();
+}
+
 /* Geen-gehoor-mail (Tjeerd, 19 nov 2026: "hoe meer kanalen, hoe meer
    slagingskans"). Gaat vanzelf mee met het appje: noteer je een vergeefse
    belpoging, dan verstuurt het CRM vanuit je eigen Outlook een korte mail.
@@ -2801,7 +2835,9 @@ function wegwerkModus(status){
             ? `<a class="btn" id="ww_bel" href="tel:${h(String(l.telefoon).replace(/\s/g,''))}">Bel ${h(l.telefoon)}</a>
                ${wa ? `<a class="btn ghost" href="${h(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
                ${CRM.RECRUIT_V2 && wa ? `<button class="btn ghost" id="ww_app" title="Opent WhatsApp met een klaargezet 'ik kreeg je niet te pakken'-bericht vanaf jouw eigen nummer, en zet meteen een opvolgdatum">App: geen gehoor</button>
-               <button class="btn ghost sm" id="ww_app_en" title="Zelfde bericht in het Engels">EN</button>` : ''}`
+               <button class="btn ghost sm" id="ww_app_en" title="Zelfde bericht in het Engels">EN</button>
+               <button class="btn ghost" id="ww_cv" title="Na een gesprek: opent WhatsApp met 'leuk je gesproken te hebben, graag ontvang ik je cv' voor deze vacature, vanaf jouw eigen nummer">App: cv vragen</button>
+               <button class="btn ghost sm" id="ww_cv_en" title="Zelfde cv-verzoek in het Engels">EN</button>` : ''}`
             : `<span class="note warn" style="margin:0">Geen telefoonnummer — appen of mailen kan wel, bellen niet. Vul het nummer aan op de kaart.</span>`}
           ${l.email ? `<a class="btn ghost" href="mailto:${h(l.email)}">E-mail</a>` : ''}
         </div>
@@ -2876,6 +2912,10 @@ function wegwerkModus(status){
     if(ap) ap.onclick = () => geenGehoorAppje(l);
     const apEn = box.querySelector('#ww_app_en');
     if(apEn) apEn.onclick = () => geenGehoorAppje(l, 'en');
+    const cvb = box.querySelector('#ww_cv');
+    if(cvb) cvb.onclick = () => cvAppje(l);
+    const cvbEn = box.querySelector('#ww_cv_en');
+    if(cvbEn) cvbEn.onclick = () => cvAppje(l, 'en');
     const kb = box.querySelector('#ww_koppel');
     /* Koppelen tussendoor: daarna komt dezelfde sollicitant terug (de teller
        loopt niet door), nu mét vacature — of ongewijzigd, als er is geannuleerd. */
@@ -3432,6 +3472,8 @@ function openLead(id){
             <button class="btn ghost sm" id="rc_belpoging" title="Telt een belpoging zonder de status te veranderen">Belpoging noteren</button>
             ${CRM.RECRUIT_V2 ? `<button class="btn ghost sm" id="rc_app" title="Opent WhatsApp met een klaargezet bericht vanaf jouw eigen nummer">App: geen gehoor</button>
             <button class="btn ghost sm" id="rc_app_en" title="Zelfde bericht in het Engels">EN</button>
+            <button class="btn ghost sm" id="rc_cv" title="Na een gesprek: opent WhatsApp met 'leuk je gesproken te hebben, graag ontvang ik je cv' voor deze vacature, vanaf jouw eigen nummer">App: cv vragen</button>
+            <button class="btn ghost sm" id="rc_cv_en" title="Zelfde cv-verzoek in het Engels">EN</button>
             <button class="btn ghost sm" id="rc_taak" title="Plan een taak voor jezelf of een collega — die krijgt er een melding van">+ Taak</button>` : ''}
           </div>
         </div></div>
@@ -3505,6 +3547,10 @@ function openLead(id){
       if(appBtn) appBtn.onclick = () => geenGehoorAppje(l);
       const appBtnEn = dr.querySelector('#rc_app_en');
       if(appBtnEn) appBtnEn.onclick = () => geenGehoorAppje(l, 'en');
+      const cvBtn = dr.querySelector('#rc_cv');
+      if(cvBtn) cvBtn.onclick = () => cvAppje(l);
+      const cvBtnEn = dr.querySelector('#rc_cv_en');
+      if(cvBtnEn) cvBtnEn.onclick = () => cvAppje(l, 'en');
       /* v2: taak plannen vanaf de leadkaart (Tjeerd, 9 sep 2026) — hetzelfde
          gedeelde venster als overal: voor jezelf of een collega, met melding
          en koppeling terug naar deze sollicitant. */
