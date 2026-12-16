@@ -18,8 +18,8 @@ const V = {
   zet(sleutel, waarde){ try{ localStorage.setItem('crm_sales_'+sleutel, JSON.stringify(waarde)); }catch(e){} }
 };
 
-let tab      = V.get('tab','pijplijn');          // pijplijn | opvolg | activiteit | radar | vondsten
-if(!['pijplijn','opvolg','activiteit','radar'].includes(tab)) tab = 'pijplijn';
+let tab      = V.get('tab','pijplijn');          // pijplijn | opvolg | activiteit | radar | kaart | vondsten
+if(!['pijplijn','opvolg','activiteit','radar','kaart'].includes(tab)) tab = 'pijplijn';
 let weergave = V.get('weergave','bord');         // bord | lijst
 /* Stiltefilter: '' | c14 | c30 | a14 | a30 — (c)ontact of (a)ctiviteit,
    met het aantal dagen. Tjeerd (4 aug 2026): "filterknoppen met 30 dagen
@@ -807,6 +807,16 @@ function openOpvolgingen(){
   return (CRM.state.taken||[]).filter(t => !t.klaar).map(t => {
     /* Nabellen van een radarbedrijf (geen gehoor): hangt aan de radarrij,
        het is nog geen lead. Zie js/salesmeter.js. */
+    /* Nabellen van een koud bedrijf van de verkoopkaart (crm_bedrijven,
+       id begint met bd_). De naam komt uit de kaartmodule; is die nog niet
+       geladen, dan uit de taaktekst ("Bel X opnieuw …") en laden we hem. */
+    if(t.entiteit === 'radar' && String(t.ref).startsWith('bd_')){
+      const b = CRM.salesKaart ? CRM.salesKaart.koudRij(t.ref) : null;
+      if(!CRM.salesKaart) koudVoorOpvolgingen();
+      if(b && b.status === 'genegeerd') return null;
+      const naam = b ? b.naam : ((String(t.tekst||'').match(/^Bel (.+?) opnieuw/) || [])[1] || 'Koud bedrijf');
+      return Object.assign({}, t, {klantNaam:naam, koudId:String(t.ref), contactId:''});
+    }
     if(t.entiteit === 'radar'){
       const r = radar.find(x => String(x.id) === String(t.ref));
       return r && (r.status||'nieuw') === 'nieuw' ? Object.assign({}, t, {klantNaam:r.bedrijf, radarId:r.id, contactId:''}) : null;
@@ -851,7 +861,7 @@ function opvolgHTML(){
         <div class="meta">${t.datum ? `<span class="num">${h(CRM.fmtDateShort(t.datum))}${t.tijd?' '+h(t.tijd):''}</span> · ` : ''}${h(t.voor||'')}</div>
       </div>
       ${telLink(nummerVoorTaak(t), `data-optel="${h(t.id)}"`)}
-      <button class="btn sm ghost" ${t.radarId ? `data-opradar="${h(t.radarId)}"` : `data-opklant="${h(t.klantNaam)}"`}${
+      <button class="btn sm ghost" ${t.radarId ? `data-opradar="${h(t.radarId)}"` : t.koudId ? `data-opkoud="${h(t.koudId)}"` : `data-opklant="${h(t.klantNaam)}"`}${
         t.contactId ? ` data-opcontact="${h(t.contactId)}"` : ''}>${h(t.klantNaam)}</button>
       ${CRM.salesmeter ? `<button class="btn sm" data-opbel="${h(t.id)}" title="Leg de uitkomst vast; deze opvolging gaat dicht en de volgende stap komt erin">📞 Gebeld</button>` : ''}
     </div>`).join('')}`).join('')}</div></div>`;
@@ -860,6 +870,7 @@ function opvolgHTML(){
    hoofdcontactpersoon of de klant zelf; bij een radartaak de radarrij. */
 function nummerVoorTaak(t){
   if(t.radarId){ const r = radar.find(x => x.id === t.radarId); return r ? radarTelefoon(r) : ''; }
+  if(t.koudId){ const b = CRM.salesKaart && CRM.salesKaart.koudRij(t.koudId); return (b && b.telefoon) || ''; }
   const cs = (CRM.state.contacten||[]).filter(c => c.klant === t.klantNaam);
   const c = (t.contactId && cs.find(x => String(x.id) === t.contactId)) || null;
   return (c && c.telefoon) || (cs.find(x => x.hoofd && x.telefoon) || cs.find(x => x.telefoon) || {}).telefoon
@@ -879,6 +890,11 @@ function ctxVoorTaak(t){
     const r = radar.find(x => x.id === t.radarId);
     return r ? radarCtx(r, {taakId:t.id}) : null;
   }
+  if(t.koudId){
+    const b = CRM.salesKaart && CRM.salesKaart.koudRij(t.koudId);
+    if(!b){ CRM.toast('Het koude bedrijf wordt nog geladen — probeer het zo opnieuw'); return null; }
+    return CRM.salesKaart.koudCtx(b, t.id);
+  }
   const c = t.contactId ? (CRM.state.contacten||[]).find(x => String(x.id) === t.contactId) : null;
   return {naam: c ? `${c.naam} · ${t.klantNaam}` : t.klantNaam, klant:t.klantNaam,
     contactId:t.contactId, contactNaam:c ? c.naam : '', taakId:t.id, telefoon:nummerVoorTaak(t)};
@@ -894,6 +910,9 @@ function bindOpvolg(){
   }));
   CRM.$$('[data-opradar]', mountEl).forEach(b => b.onclick = () => {
     tab = 'radar'; V.zet('tab', tab); tekenActies(); tekenInhoud();
+  });
+  CRM.$$('[data-opkoud]', mountEl).forEach(b => b.onclick = () => {
+    tab = 'kaart'; V.zet('tab', tab); tekenActies(); tekenInhoud();
   });
   CRM.$$('[data-opvink]', mountEl).forEach(c => c.onchange = async () => {
     await taakKlaar(c.dataset.opvink, c.checked);
@@ -1917,6 +1936,50 @@ CRM.radarConcept = klant => {
   return r ? opNaamConcepten(r.concepten) : null;
 };
 
+/* ─── Verkoopkaart (tab Kaart) ─────────────────────────────────────
+   Tjeerd, 16 dec 2026: "dat het een soort Google Maps-kaart is … welke we
+   gebeld hebben en welke niet, met kleuren … en dat we elke dag gewoon
+   afbellen." De kaart zelf staat in js/saleskaart.js (hoort bij Sales) en
+   wordt pas geladen als je deze tab opent: de rest van Sales blijft even
+   snel, en index.html hoeft er niet voor te veranderen. Hij krijgt de
+   radar-helpers van dit bestand mee, zodat er één waarheid blijft over
+   radarrijen, contactpersonen en "naar lead". */
+let kaartModule = null;
+function laadKaartModule(){
+  if(CRM.salesKaart) return Promise.resolve();
+  if(kaartModule) return kaartModule;
+  kaartModule = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'js/saleskaart.js?v=20261216c';
+    s.onload = () => { CRM.salesKaart.zetApi(kaartApi()); res(); };
+    s.onerror = () => { kaartModule = null; rej(new Error('het kaartbestand kon niet geladen worden')); };
+    document.head.appendChild(s);
+  });
+  return kaartModule;
+}
+async function toonKaart(el){
+  if(!el) return;
+  el.innerHTML = CRM.ui.laden('Kaart laden…');
+  try{ await laadKaartModule(); }
+  catch(e){ el.innerHTML = `<div class="note warn">${h(e.message)} — ververs de pagina.</div>`; return; }
+  if(!el.isConnected) return;
+  CRM.salesKaart.render(el, kaartApi());
+}
+function kaartApi(){
+  return {radar: () => radar, laadRadar: () => laadRadar(), opvolgingen: () => openOpvolgingen(),
+    radarCtx, radarKlant, contactUitRadar, radarTelefoon, radarNaarLead, openKlant};
+}
+/* Een nabeltaak op een koud bedrijf staat ook op de tab Opvolgingen; daar
+   is de kaartmodule nodig voor naam, nummer en "Gebeld". Eén keer laden. */
+let koudOpvBezig = false;
+function koudVoorOpvolgingen(){
+  if(koudOpvBezig || CRM.salesKaart) return;
+  koudOpvBezig = true;
+  laadKaartModule().then(() => CRM.salesKaart.laadKoud()).then(() => {
+    if(tab === 'opvolg') tekenInhoud();
+  }).catch(e => console.warn('Kaartmodule voor opvolgingen', e));
+}
+
 /* "↻ Nu zoeken": de Edge Function direct aanroepen. */
 async function radarZoeken(){
   if(CRM.demo) return CRM.toast('In demo-modus zoekt de radar niet echt — log in om dit te gebruiken');
@@ -2593,6 +2656,10 @@ function tekenActies(){
 
 function tekenInhoud(){
   if(!mountEl) return;
+  /* Op de tab Kaart tekent de kaart zelf bij (js/saleskaart.js): een
+     volledige hertekening bij elk realtime-event zou de kaart afbreken en
+     een open popup sluiten, ook midden in een belletje. */
+  if(CRM.modules.sales) CRM.modules.sales.herlaadBijSync = tab !== 'kaart';
   const klanten = gefilterd();
   /* De tab Kansen is vervallen (Tjeerd, 4 aug 2026: "alles wat ik in het
      systeem zet is namelijk een kans") en Opvolgingen kwam ervoor in de
@@ -2608,6 +2675,7 @@ function tekenInhoud(){
         <button class="tab${tab==='opvolg'?' on':''}" data-tab="opvolg">Opvolgingen${opvolgN?`<span class="cnt num">${opvolgN}</span>`:''}</button>
         <button class="tab${tab==='activiteit'?' on':''}" data-tab="activiteit">Activiteit</button>
         <button class="tab${tab==='radar'?' on':''}" data-tab="radar">Leadradar${radarN?`<span class="cnt num">${radarN}</span>`:''}</button>
+        <button class="tab${tab==='kaart'?' on':''}" data-tab="kaart">Kaart</button>
         <button class="tab${tab==='vondsten'?' on':''}" data-tab="vondsten">Zelf gevonden${vondstN?`<span class="cnt num">${vondstN}</span>`:''}</button>
       </div>
       <div class="row tight s-acts">${tab==='vondsten'
@@ -2619,6 +2687,9 @@ function tekenInhoud(){
         /* Op Activiteit kijk je naar wat er al gebeurd is; daar hoort geen
            knop die iets nieuws maakt. */
         : tab==='activiteit' ? ''
+        /* Op de kaart bel je vanuit de stippen en de belronde; alleen het
+           losse belletje (bedrijf dat nergens op staat) blijft hier. */
+        : tab==='kaart' ? `<button class="btn ghost" data-belnieuw>📞 Nieuw belletje</button>`
         /* "+ Opvolgtaak" stond hier als losse knop boven het hele bord.
            Een opvolging hoort bij één relatie, dus maak je hem vanaf díe
            kaart — daar weet het systeem meteen om wie het gaat, wie de
@@ -2632,6 +2703,9 @@ function tekenInhoud(){
 
   if(tab==='radar'){
     mountEl.innerHTML = kop + radarHTML(false) + '</div>';
+  } else if(tab==='kaart'){
+    mountEl.innerHTML = kop + '<div id="s_kaart"></div></div>';
+    toonKaart(mountEl.querySelector('#s_kaart'));
   } else if(tab==='vondsten'){
     mountEl.innerHTML = kop + radarHTML(true) + '</div>';
   } else if(tab==='activiteit'){
@@ -2784,7 +2858,7 @@ CRM.registerModule('sales', {
     mountEl = mount; actiesEl = acties;
     /* Van buitenaf een tabblad openen, bijv. de belronde-knop op het
        dashboard: CRM.ga('sales', {tab:'opvolg'}). */
-    if(params && ['pijplijn','opvolg','activiteit','radar','vondsten'].includes(params.tab)){ tab = params.tab; V.zet('tab', tab); }
+    if(params && ['pijplijn','opvolg','activiteit','radar','kaart','vondsten'].includes(params.tab)){ tab = params.tab; V.zet('tab', tab); }
     tekenActies();
     tekenInhoud();
     /* Radar alvast laden zodat de tab-badge meteen klopt, ook als je

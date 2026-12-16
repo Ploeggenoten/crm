@@ -239,3 +239,101 @@ table.tbl td.s-balk .bar{height:6px;min-width:40px}
 .bcard.doel{box-shadow:inset 0 3px 0 var(--olive)}
 .bcard{cursor:grab}
 .bcard.drag{cursor:grabbing;opacity:.45}
+
+/* ═══ Verkoopkaart (tab Kaart, js/saleskaart.js) — 16 dec 2026 ═══════
+   Kleur én vorm van een stip = belstatus. Dat is het enige accent op dit
+   scherm; de ondergrond is daarom de grijze PDOK-kaart. Vorm (vol, hol,
+   vaag) naast kleur, zodat het ook met kleurenblindheid te lezen is. */
+.sk{display:flex;flex-direction:column;gap:12px}
+.sk-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.sk-zoek{min-width:200px;flex:0 1 260px;font-size:14px;padding:8px 12px;border:1px solid var(--line-2);
+  border-radius:999px;background:var(--card);color:var(--ink);font-family:var(--body)}
+.sk-mobwissel{display:none}
+.sk-filters{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);
+  border-radius:var(--r, 14px);background:var(--card)}
+.sk-filters[hidden]{display:none}
+#sk_chips{display:flex;flex-direction:column;gap:6px}
+.sk-fvoet{display:flex;justify-content:flex-end}
+.sk-groep{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.sk-glbl{font-size:12px;font-weight:600;color:var(--txt-2);min-width:72px}
+.sk-chip{display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line-2);
+  border-radius:999px;padding:5px 11px;font:500 12.5px var(--body);color:var(--txt-2);cursor:pointer;min-height:32px}
+.sk-chip:hover{border-color:var(--olive-l)}
+.sk-chip[aria-pressed="true"],.sk-chip[aria-expanded="true"]{background:var(--card-2);border-color:var(--ink);color:var(--ink);font-weight:600}
+.sk-chip:focus-visible{outline:2px solid var(--olive);outline-offset:2px}
+.sk-melding{margin:0}
+.sk-melding[hidden]{display:none}
+
+/* Stippen in lijst, chips en legenda: dezelfde vormen als op de kaart. */
+.sk-dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:0 0 10px;vertical-align:middle;
+  background:var(--c);box-shadow:0 0 0 1px rgba(0,0,0,.12) inset}
+.sk-dot.hol{background:#fff;box-shadow:0 0 0 2px var(--c) inset}
+.sk-dot.vaag{width:8px;height:8px;flex-basis:8px;opacity:.45;margin:1px}
+.sk-dot.werft{box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--ink)}
+.sk-dot.hol.werft{box-shadow:0 0 0 2px var(--c) inset,0 0 0 2px #fff,0 0 0 3.5px var(--ink)}
+.sk-kdot{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--purple-bg, #efe7f7);border:1px solid var(--purple-line, #c8b3e0)}
+.sk-straalstreep{display:inline-block;width:16px;border-top:1.5px dashed var(--olive);vertical-align:middle}
+
+.sk-main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;align-items:stretch}
+/* Eigen stapellaag: de lagen van Leaflet (z-index 400-1000) mogen niet
+   boven het uitkomstvenster van salesmeter uitkomen. */
+.sk-kaartwrap{padding:0;overflow:hidden;position:relative;z-index:0;isolation:isolate}
+.sk-kaart{height:clamp(440px, calc(100vh - 260px), 900px);background:var(--well)}
+.sk-lijst{display:flex;flex-direction:column;padding:0;max-height:clamp(440px, calc(100vh - 260px), 900px)}
+.sk-lkop{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px;
+  position:sticky;top:0;background:var(--card);z-index:2}
+.sk-teller{display:flex;flex-direction:column;gap:4px}
+.sk-tbar{height:6px;border-radius:3px;background:var(--well-2, var(--line));overflow:hidden}
+.sk-tbar i{display:block;height:100%;background:var(--olive)}
+.sk-inbeeld{font-size:12.5px;color:var(--txt-2);display:flex;align-items:center;gap:6px}
+.sk-focus{margin:0;font-size:12.5px}
+.sk-rijen{overflow:auto;flex:1}
+.sk-gkop{padding:10px 14px 4px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--txt-2)}
+.sk-rij{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:10px;align-items:center;
+  padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.sk-rij:hover{background:var(--card-2)}
+.sk-rij.opv{box-shadow:inset 3px 0 0 var(--blue)}
+.sk-rnaam{font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk-rtekst .meta{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk-besl{color:var(--ink);font-weight:600}
+.sk-racties{display:flex;gap:4px;justify-content:flex-end;min-width:132px}
+.sk-meer{padding:10px 14px}
+.sk-noot{font-size:12px}
+
+.sk-pop{display:flex;flex-direction:column;gap:6px;font-family:var(--body);font-size:13px;color:var(--ink)}
+.sk-pnaam{font-weight:700;font-size:15px}
+.sk-werft{font-weight:600;color:var(--olive)}
+.sk-opv{font-weight:600;color:var(--blue)}
+.sk-route{background:var(--card-2);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12.5px}
+.sk-pknoppen{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
+.sk-pknoppen .btn,.sk-racties .btn{white-space:nowrap}
+.sk-lnk{background:none;border:0;padding:4px 0;margin-left:auto;font:500 12px var(--body);color:var(--txt-2);
+  cursor:pointer;text-decoration:underline}
+.sk-kandlijst{line-height:1.6}
+.sk-kand span{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;
+  background:var(--purple-bg, #efe7f7);border:1px solid var(--purple-line, #c8b3e0);color:var(--purple);
+  font:700 11px var(--body);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.sk-legenda{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;
+  font:500 11.5px var(--body);color:var(--txt-2);box-shadow:0 1px 3px rgba(0,0,0,.08);max-width:220px}
+.sk-legenda summary{cursor:pointer;font-weight:600;color:var(--ink)}
+.sk-lgrid{display:grid;gap:4px;margin-top:6px}
+.sk-lgrid span{display:flex;align-items:center;gap:7px}
+.sk .leaflet-container{font-family:var(--body)}
+
+/* Telefoon: één ding tegelijk. Standaard de belronde (daar bel je van),
+   met een wissel naar de kaart. Tikvlakken van minstens 44 px. */
+@media (max-width:900px){
+  .sk-mobwissel{display:inline-flex;order:-1;width:100%}
+  .sk-mobwissel button{flex:1;padding:9px 14px;font-size:14px}
+  .sk-bar .seg#sk_straal{order:3}
+  .sk-zoek{flex:1 1 100%}
+  .sk-main{grid-template-columns:1fr}
+  .sk[data-mob="lijst"] .sk-kaartwrap{display:none}
+  .sk[data-mob="kaart"] .sk-lijst{display:none}
+  .sk-kaart{height:calc(100vh - 230px);min-height:380px}
+  .sk-lijst{max-height:none}
+  .sk-glbl{min-width:0;width:100%}
+  .sk-chip{min-height:40px}
+  .sk-racties .btn,.sk-pknoppen .btn{min-height:44px;display:inline-flex;align-items:center}
+  .sk-rij{padding:12px 14px}
+}

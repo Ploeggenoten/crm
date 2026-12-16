@@ -20,3 +20,6 @@ routines/*.json
 routines/*.txt
 routines/*.pdf
 routines/*.xlsx
+# Verkoopkaart: bedrijvenlijsten nooit in de (openbare) repo
+*bedrijven-import*.sql
+hoofdlijst.json

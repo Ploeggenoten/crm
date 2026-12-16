@@ -8,7 +8,7 @@ Meerdere agents bouwen tegelijk aan deze app. Deze afspraken houden het
 | Module | Jouw bestanden |
 |---|---|
 | Dashboard | `js/dashboard.js`, `css/dashboard.css` |
-| Sales | `js/sales.js`, `css/sales.css` |
+| Sales | `js/sales.js`, `css/sales.css`, `js/saleskaart.js` (tab Kaart, door sales.js pas bij openen geladen) |
 | Klanten | `js/klanten.js`, `css/klanten.css` |
 | Recruitment | `js/recruitment.js`, `css/recruitment.css` |
 | Kandidaten | `js/kandidaten.js`, `css/kandidaten.css` |
