@@ -641,15 +641,15 @@ async function start(el){
   K = {L, map:null, el, renderer:null, markers:new Map(), openId:null, levend};
   if(L){
     kaartEl.innerHTML = '';
-    /* Scrollwiel zoomt pas na een klik op de kaart: anders zoom je per
-       ongeluk als je de pagina wilt scrollen. */
-    const map = L.map(kaartEl, {preferCanvas:true, zoomControl:true, scrollWheelZoom:false});
+    /* Scrollen boven de kaart zoomt in en uit, zoals Google Maps (Tjeerd,
+       16 dec 2026). Met Option/Ctrl of knijpen op het trackpad werkt het
+       ook. Iets fijnere stappen, zodat één draai niet te ver springt. */
+    const map = L.map(kaartEl, {preferCanvas:true, zoomControl:true, scrollWheelZoom:true,
+      zoomSnap:0.5, zoomDelta:0.5, wheelPxPerZoomLevel:90});
     L.tileLayer(TEGELS, {maxZoom:19, minZoom:7, attribution:'Kaartgegevens &copy; <a href="https://www.kadaster.nl" target="_blank" rel="noopener">Kadaster</a>'})
       .on('tileerror', () => {}).addTo(map);
     if(F.view && F.view.c) map.setView(F.view.c, F.view.z || 10);
     else map.setView(ALPHEN, 10);
-    map.on('click focus', () => map.scrollWheelZoom.enable());
-    map.on('mouseout blur', () => map.scrollWheelZoom.disable());
     Object.assign(K, {map, renderer:L.canvas({padding:0.4}),
       focusLaag:L.layerGroup().addTo(map), kandLaag:L.layerGroup().addTo(map), laag:L.layerGroup().addTo(map)});
     legenda(L, map);

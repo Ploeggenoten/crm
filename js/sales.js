@@ -1950,7 +1950,7 @@ function laadKaartModule(){
   if(kaartModule) return kaartModule;
   kaartModule = new Promise((res, rej) => {
     const s = document.createElement('script');
-    s.src = 'js/saleskaart.js?v=20261216c';
+    s.src = 'js/saleskaart.js?v=20261216d';
     s.onload = () => { CRM.salesKaart.zetApi(kaartApi()); res(); };
     s.onerror = () => { kaartModule = null; rej(new Error('het kaartbestand kon niet geladen worden')); };
     document.head.appendChild(s);
