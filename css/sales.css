@@ -337,3 +337,31 @@ table.tbl td.s-balk .bar{height:6px;min-width:40px}
   .sk-racties .btn,.sk-pknoppen .btn{min-height:44px;display:inline-flex;align-items:center}
   .sk-rij{padding:12px 14px}
 }
+
+/* ═══ Verkoopkaart: belblok en belteksten (17 dec 2026) ═══════════════
+   Eén bedrijf tegelijk, groot genoeg om tijdens het bellen te lezen. */
+.sk-blokbalk{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sk-bstand{font-size:12.5px;font-weight:600;color:var(--oranje)}
+.sk-bstand.af{color:var(--green)}
+.sk-tbar.af i{background:var(--green)}
+.sk-blok{padding:14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px;background:var(--card)}
+.sk-blok.af{align-items:flex-start}
+.sk-bklaar{font-size:18px;font-weight:700;color:var(--green)}
+.sk-bnr{font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--txt-2)}
+.sk-bnaam{font-size:18px;font-weight:700;color:var(--ink);line-height:1.25}
+.sk-bwaarom{display:flex;align-items:center;gap:7px;font-weight:600;color:var(--ink)}
+.sk-bknoppen{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.sk-info{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.sk-iblok{background:var(--card-2);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12.5px;line-height:1.45}
+.sk-ilbl{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;font-weight:700;
+  letter-spacing:.03em;text-transform:uppercase;color:var(--txt-2);margin-bottom:2px}
+details.sk-iblok summary{cursor:pointer;list-style:revert}
+.sk-itekst{white-space:pre-wrap;color:var(--ink)}
+.sk-kopie{background:none;border:0;padding:0;font:600 11.5px var(--body);color:var(--olive);cursor:pointer;text-transform:none;letter-spacing:0}
+.sk-kopie:hover{text-decoration:underline}
+.sk-pop{max-height:min(60vh, 460px);overflow:auto;padding-right:4px}
+.sk-ww ol{padding-left:20px;display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.sk-ww li{line-height:1.45}
+@media (max-width:900px){
+  .sk-bknoppen .btn{min-height:44px;flex:1 1 auto;justify-content:center;display:inline-flex;align-items:center}
+}

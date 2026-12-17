@@ -1950,7 +1950,7 @@ function laadKaartModule(){
   if(kaartModule) return kaartModule;
   kaartModule = new Promise((res, rej) => {
     const s = document.createElement('script');
-    s.src = 'js/saleskaart.js?v=20261216d';
+    s.src = 'js/saleskaart.js?v=20261217a';
     s.onload = () => { CRM.salesKaart.zetApi(kaartApi()); res(); };
     s.onerror = () => { kaartModule = null; rej(new Error('het kaartbestand kon niet geladen worden')); };
     document.head.appendChild(s);
@@ -1967,7 +1967,9 @@ async function toonKaart(el){
 }
 function kaartApi(){
   return {radar: () => radar, laadRadar: () => laadRadar(), opvolgingen: () => openOpvolgingen(),
-    radarCtx, radarKlant, contactUitRadar, radarTelefoon, radarNaarLead, openKlant};
+    radarCtx, radarKlant, contactUitRadar, radarTelefoon, radarNaarLead, openKlant,
+    /* Belteksten van de Leadradar ook op de kaart (Daan, 17 dec 2026). */
+    concepten: r => opNaamConcepten((r && r.concepten) || {}), kopieer: kopieerTekst};
 }
 /* Een nabeltaak op een koud bedrijf staat ook op de tab Opvolgingen; daar
    is de kaartmodule nodig voor naam, nummer en "Gebeld". Eén keer laden. */

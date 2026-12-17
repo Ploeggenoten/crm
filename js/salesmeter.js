@@ -1,7 +1,7 @@
 /* ═══ SALESMETER — koude acquisitie meten en opvolgen ══════════════
    Tjeerd, 25 okt 2026: "Ik moet meer meters maken… een sales meter die
    precies mijn input, maar ook resultaten meet en aangeeft wie ik wanneer
-   moet opvolgen." Doelen: 30 belletjes per dag (sinds 3 nov 2026 elk belletje naar een bedrijf, ook actieve klanten), 3 afspraken per week
+   moet opvolgen." Doelen: 20 belletjes per dag (was 30, 17 dec 2026; sinds 3 nov 2026 elk belletje naar een bedrijf, ook actieve klanten), 3 afspraken per week
    met nieuwe leads.
 
    Twee dingen, één bestand (CRM.salesmeter):
@@ -43,10 +43,13 @@
   /* Doelen per persoon. Op voornaam, zoals CRM.me() het profiel noemt.
      Wie hier niet staat ziet op het dashboard geen belmeter. */
   const DOELEN = {
-    tjeerd: {belDag:30, afsprWeek:3},
-    /* Daan (sales + accountmanagement, 2 nov 2026): ook 30 belletjes, maar
+    /* 17 dec 2026 (Tjeerd): "30 belletjes in een belblok is wel veel. Doe
+       er 20 per dag. Dat moet het uitgangspunt zijn, en die moet gewoon af
+       zijn." 20 is dus de lat: haal je hem niet, dan is de dag niet geslaagd. */
+    tjeerd: {belDag:20, afsprWeek:3},
+    /* Daan (sales + accountmanagement, 2 nov 2026): zelfde belblok, maar
        minder kennismakingen — hij heeft daarnaast zijn eigen klanten. */
-    daan:   {belDag:30, afsprWeek:2}
+    daan:   {belDag:20, afsprWeek:2}
   };
   const voornaam = n => String(n||'').trim().split(/\s+/)[0].toLowerCase();
   const doel = (wie = CRM.me()) => DOELEN[voornaam(wie)] || null;

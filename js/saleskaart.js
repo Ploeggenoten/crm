@@ -485,7 +485,8 @@ function hoofdContact(klantNaam){
   return cts.find(c => c.hoofd && c.telefoon) || cts.find(c => c.telefoon) || cts.find(c => c.hoofd) || cts[0] || null;
 }
 function contactVan(p){
-  if(p.klant){ const c = hoofdContact(p.klant.naam); if(c) return {naam:c.naam, functie:c.functie||'', telefoon:c.telefoon||'', id:c.id}; }
+  if(p.klant){ const c = hoofdContact(p.klant.naam); if(c) return {naam:c.naam, functie:c.functie||'', telefoon:c.telefoon||'',
+    email:c.email||'', linkedin:c.linkedin||'', id:c.id}; }
   for(const r of p.radar){ const c = api.contactUitRadar(r); if(c) return c; }
   return null;
 }
@@ -588,6 +589,7 @@ function render(el, apiVanSales){
           `<button type="button" data-s="${s}" class="${F.straal===s?'on':''}">${s ? s + ' km' : 'Alles'}</button>`).join('')}</div>
         <button type="button" class="sk-chip" id="sk_werft" aria-pressed="${F.werftNu}">Alleen wie nu werft</button>
         <button type="button" class="sk-chip" id="sk_filterknop" aria-expanded="${!!F.filtersOpen}">${filterKnopTekst()}</button>
+        <button type="button" class="sk-chip" id="sk_werkwijze">Werkwijze</button>
         <span class="spacer"></span>
       </div>
       <div class="sk-filters" id="sk_filters"${F.filtersOpen ? '' : ' hidden'}>
@@ -601,6 +603,7 @@ function render(el, apiVanSales){
           <div class="sk-lkop">
             <div><b>Belronde</b> <span class="meta" id="sk_telling"></span></div>
             <div class="sk-teller" id="sk_teller"></div>
+            <div class="sk-blokbalk" id="sk_blokbalk"></div>
             <label class="sk-inbeeld"><input type="checkbox" id="sk_inbeeld"${F.inBeeld?' checked':''}> Lijst volgt de kaart</label>
             <div class="note info sk-focus" id="sk_focus" hidden></div>
           </div>
@@ -783,22 +786,68 @@ function tekenFocus(){
    kaart niet te zien, dan telt alleen de straal. */
 const lijstVolgtKaart = () => F.inBeeld && K && K.map && !(mobiel() && F.mob !== 'kaart');
 
+/* ─── Belblok ──────────────────────────────────────────────────
+   Tjeerd, 17 dec 2026: "Doe er 20 per dag. Dat moet het uitgangspunt zijn.
+   En die moet gewoon af zijn. Als dat niet af is, dan zijn we niet
+   geslaagd." Daan vond "belblok" nog vaag. Daarom is het nu een stand:
+   "Start belblok" en je krijgt één bedrijf tegelijk, met wie je vraagt en
+   wat je zegt. Na "Gebeld" staat het volgende er vanzelf; bij 20 staat er
+   "Belblok af". Het gebied ligt vast bij de start, zodat de kaart mag
+   meeschuiven naar het bedrijf dat je belt zonder dat je lijst verandert. */
+const blok = {aan:false, over:new Set(), gebied:null, huidig:null, doorna:false};
+
+function belronde(){
+  let lijst = punten.filter(zichtbaar);
+  const gebied = blok.aan ? blok.gebied : (lijstVolgtKaart() ? K.map.getBounds() : null);
+  /* Opvolgingen van vandaag blijven altijd staan, ook buiten beeld. */
+  if(gebied) lijst = lijst.filter(p => p.opvolg || gebied.contains(p.ll));
+  lijst.forEach(p => { if(p._rang == null) p._rang = rang(p); });
+  return lijst.sort(sorteer);
+}
+/* Stand van de dag: aantal belletjes tegen het doel (20). */
+function dagStand(wie){
+  const t = CRM.salesmeter ? CRM.salesmeter.tel(wie) : null;
+  const doel = t && t.doel ? t.doel.belDag : null;
+  const n = t ? t.vandaag : 0;
+  return {n, doel, af: !!doel && n >= doel};
+}
+const volgendeInBlok = lijst => lijst.find(p => p._rang < 10 && !blok.over.has(p.id)) || null;
+
+function startBlok(){
+  blok.aan = true; blok.over.clear(); blok.doorna = false; blok.huidig = null;
+  blok.gebied = lijstVolgtKaart() ? K.map.getBounds() : null;
+  if(mobiel() && F.mob !== 'lijst') wisselMob('lijst');
+  tekenLijst();
+  const r = K.el.querySelector('#sk_rijen'); if(r) r.scrollTop = 0;
+}
+function stopBlok(){
+  blok.aan = false; blok.gebied = null; blok.huidig = null;
+  tekenLijst();
+}
+
 function tekenLijst(){
   if(!K || !K.levend()) return;
   const rijenEl = K.el.querySelector('#sk_rijen'); if(!rijenEl) return;
-  let lijst = punten.filter(zichtbaar);
-  if(lijstVolgtKaart()){
-    const b = K.map.getBounds();
-    /* Opvolgingen van vandaag blijven altijd staan, ook buiten beeld. */
-    lijst = lijst.filter(p => p.opvolg || b.contains(p.ll));
-  }
-  lijst.forEach(p => { if(p._rang == null) p._rang = rang(p); });
-  lijst.sort(sorteer);
-  const zonderPlek = !lijstVolgtKaart() ? punten.filter(p => !p.ll && F.lagen[p.laag] && (!F.zoek || norm(p.naam).includes(norm(F.zoek)))) : [];
+  const lijst = belronde();
+  const zonderPlek = !blok.aan && !lijstVolgtKaart() ? punten.filter(p => !p.ll && F.lagen[p.laag] && (!F.zoek || norm(p.naam).includes(norm(F.zoek)))) : [];
   const nooit = lijst.filter(p => p.bel === 'nooit').length;
   const werft = lijst.filter(p => p.werftNu).length;
   K.el.querySelector('#sk_telling').textContent = `${lijst.length} bedrijven · ${nooit} nooit gebeld · ${werft} werven nu`;
   tekenTeller();
+  tekenBlokBalk();
+  if(blok.aan){
+    rijenEl.innerHTML = blokHTML(lijst);
+    bindActies(rijenEl);
+    bindRijKlik(rijenEl);
+    bindBlok(rijenEl);
+    /* De kaart schuift mee naar het bedrijf dat nu aan de beurt is. */
+    const p = volgendeInBlok(lijst);
+    if(p && p.id !== blok.huidig){
+      blok.huidig = p.id;
+      if(K.map && p.ll) K.map.setView(p.ll, Math.max(K.map.getZoom(), 12));
+    }
+    return;
+  }
   if(!lijst.length && !zonderPlek.length){
     rijenEl.innerHTML = CRM.ui.leeg('Niets in beeld', lijstVolgtKaart() ? 'Zoom uit of schuif de kaart, of zet filters uit.' : 'Je filters verbergen alles.', '');
     return;
@@ -817,8 +866,12 @@ function tekenLijst(){
     return `<div class="sk-gkop">${h(lbl)} <span class="num">${ps.length}</span></div>` + deel.map(rijHTML).join('');
   }).join('') + (lijst.length + zonderPlek.length > MAX ? `<p class="meta sk-meer">Alleen de eerste ${MAX} staan hier. Zoom in op een gebied om de rest te zien.</p>` : '');
   bindActies(rijenEl);
-  CRM.$$('[data-skga]', rijenEl).forEach(r => r.onclick = e => {
-    if(e.target.closest('button,a')) return;
+  bindRijKlik(rijenEl);
+}
+
+function bindRijKlik(root){
+  CRM.$$('[data-skga]', root).forEach(r => r.onclick = e => {
+    if(e.target.closest('button,a,details,summary')) return;
     const p = punten.find(x => x.id === r.dataset.skga); if(!p || !p.ll || !K.map) return;
     if(mobiel() && F.mob !== 'kaart') wisselMob('kaart');
     K.map.setView(p.ll, Math.max(K.map.getZoom(), 13));
@@ -826,18 +879,76 @@ function tekenLijst(){
   });
 }
 
-/* Dagteller: jij voorop, collega's ernaast (wie vandaag belde). */
+function blokHTML(lijst){
+  const st = dagStand();
+  if(st.af && !blok.doorna) return `<div class="sk-blok af">
+    <div class="sk-bklaar">✓ Belblok af</div>
+    <p>${st.n} van ${st.doel} gebeld. Deze dag is geslaagd.</p>
+    <div class="sk-bknoppen"><button type="button" class="btn" data-skdoor>Door bellen</button>
+      <button type="button" class="btn ghost" data-skstop>Stop belblok</button></div></div>`;
+  const p = volgendeInBlok(lijst);
+  if(!p) return `<div class="sk-blok">
+    <p><b>Niets meer te bellen in dit gebied.</b></p>
+    <p class="meta">Stop het belblok, schuif de kaart naar een ander gebied en start opnieuw.${
+      blok.over.size ? ` Je hebt er ${blok.over.size} overgeslagen.` : ''}</p>
+    <div class="sk-bknoppen">${blok.over.size ? '<button type="button" class="btn ghost" data-skopnieuw>Overgeslagen terugzetten</button>' : ''}
+      <button type="button" class="btn" data-skstop>Stop belblok</button></div></div>`;
+  const rest = lijst.filter(x => x._rang < 10 && !blok.over.has(x.id) && x !== p);
+  const waarom = p.opvolg ? `Opvolging: ${p.taak.tekst || 'terugbellen'}`
+    : p.werftNu ? `Werft nu${p.vacatures ? `: ${p.vacatures} vacature${p.vacatures===1?'':'s'}` : ''}${p.functies ? ' — ' + p.functies : ''}`
+    : p.bel === 'nooit' ? 'Nog nooit gebeld' : laatstTekst(p);
+  const nr = st.doel ? `Belletje ${Math.min(st.n + 1, st.doel)} van ${st.doel}` : `Belletje ${st.n + 1}`;
+  return `<div class="sk-blok" data-skga="${h(p.id)}">
+    <div class="sk-bnr">${h(nr)}</div>
+    <div class="sk-bnaam">${h(p.naam)}</div>
+    <div class="meta">${h([p.plaats, SECTOR_LBL[p.sector], p.fase].filter(Boolean).join(' · '))}</div>
+    <div class="sk-bwaarom">${dotHTML(p.bel, p.werftNu)} ${h(waarom)}</div>
+    ${p.laatst && !p.opvolg ? `<div class="meta">${h(laatstTekst(p))}</div>` : ''}
+    ${belinfoHTML(p)}
+    <div class="sk-bknoppen">
+      ${p.telefoon ? `<a class="btn" href="${h(telHref(p.telefoon))}" data-skbelnu="${h(p.id)}">📞 Bel ${h(p.telefoon)}</a>`
+        : `<a class="btn ghost" href="https://www.google.com/maps/search/${encodeURIComponent(p.naam + ' ' + (p.plaats||''))}" target="_blank" rel="noopener">Nummer zoeken ↗</a>`}
+      <button type="button" class="btn${p.telefoon ? ' ghost' : ''}" data-skgebeld="${h(p.id)}">Gebeld: uitkomst</button>
+      <button type="button" class="btn sub" data-skover="${h(p.id)}">Overslaan</button>
+    </div>
+  </div>
+  ${rest.length ? `<div class="sk-gkop">Hierna <span class="num">${rest.length}</span></div>` + rest.slice(0, 5).map(rijHTML).join('') : ''}`;
+}
+
+function bindBlok(root){
+  CRM.$$('[data-skover]', root).forEach(b => b.onclick = e => { e.stopPropagation(); blok.over.add(b.dataset.skover); tekenLijst(); });
+  CRM.$$('[data-skdoor]', root).forEach(b => b.onclick = () => { blok.doorna = true; tekenLijst(); });
+  CRM.$$('[data-skstop]', root).forEach(b => b.onclick = stopBlok);
+  CRM.$$('[data-skopnieuw]', root).forEach(b => b.onclick = () => { blok.over.clear(); tekenLijst(); });
+}
+
+function tekenBlokBalk(){
+  const el = K.el.querySelector('#sk_blokbalk'); if(!el) return;
+  const st = dagStand();
+  const stand = !st.doel ? '' : st.af ? `<span class="sk-bstand af">✓ Belblok af</span>`
+    : `<span class="sk-bstand">Nog ${st.doel - st.n} te gaan, dan is je belblok af</span>`;
+  el.innerHTML = `${stand}${blok.aan
+    ? '<button type="button" class="btn sm ghost" data-skstop>Stop belblok</button>'
+    : '<button type="button" class="btn sm" data-skstart>▶ Start belblok</button>'}`;
+  const s1 = el.querySelector('[data-skstart]'); if(s1) s1.onclick = startBlok;
+  const s2 = el.querySelector('[data-skstop]'); if(s2) s2.onclick = stopBlok;
+}
+
+/* Dagteller: jij voorop, de andere verkopers ernaast, elk tegen zijn doel. */
 function tekenTeller(){
   const tel = K.el.querySelector('#sk_teller'); if(!tel || !CRM.salesmeter) return;
-  const t = CRM.salesmeter.tel();
+  const st = dagStand();
   const vandaag = CRM.todayISO();
-  const anderen = Array.from(new Set((CRM.state.activiteiten||[])
-    .filter(a => a.soort === 'bel' && a.door && !CRM.isIk(a.door) && lokaalDag(a.op) === vandaag).map(a => a.door)));
-  const rest = anderen.map(w => { const x = CRM.salesmeter.tel(w); return `${h(String(w).split(/\s+/)[0])} <b class="num">${x.vandaag}</b>`; }).join(' · ');
-  if(t && t.doel){
-    const pct = Math.min(100, Math.round(t.vandaag / Math.max(1, t.doel.belDag) * 100));
-    tel.innerHTML = `<div class="sk-tbar"><i style="width:${pct}%"></i></div><span class="meta">Jij vandaag <b class="num">${t.vandaag}</b> van <b class="num">${t.doel.belDag}</b> gebeld${rest ? ' · ' + rest : ''}</span>`;
-  } else tel.innerHTML = `<span class="meta">Jij vandaag <b class="num">${(t && t.vandaag)||0}</b> gebeld${rest ? ' · ' + rest : ''}</span>`;
+  const bellers = (CRM.state.activiteiten||[])
+    .filter(a => a.soort === 'bel' && a.door && lokaalDag(a.op) === vandaag).map(a => String(a.door).split(/\s+/)[0]);
+  const anderen = Array.from(new Set(['Tjeerd', 'Daan'].filter(n => CRM.salesmeter.doel(n)).concat(bellers)))
+    .filter(n => !CRM.isIk(n));
+  const rest = anderen.map(w => { const x = dagStand(w);
+    return `${h(w)} <b class="num">${x.n}</b>${x.doel ? '/' + x.doel : ''}${x.af ? ' ✓' : ''}`; }).join(' · ');
+  if(st.doel){
+    const pct = Math.min(100, Math.round(st.n / Math.max(1, st.doel) * 100));
+    tel.innerHTML = `<div class="sk-tbar${st.af ? ' af' : ''}"><i style="width:${pct}%"></i></div><span class="meta">Jij vandaag <b class="num">${st.n}</b> van <b class="num">${st.doel}</b>${rest ? ' · ' + rest : ''}</span>`;
+  } else tel.innerHTML = `<span class="meta">Jij vandaag <b class="num">${st.n}</b> gebeld${rest ? ' · ' + rest : ''}</span>`;
 }
 
 function laatstTekst(p){
@@ -878,13 +989,73 @@ function rijHTML(p){
   </div>`;
 }
 
-function routeHTML(p){
-  const c = p.contact;
-  if(c && c.naam && c.telefoon)
-    return `<div class="sk-route"><b>Bel direct:</b> ${h(c.naam)}${c.functie ? ', ' + h(c.functie) : ''}</div>`;
-  if(p.beslisser)
-    return `<div class="sk-route"><b>Via receptie:</b> vraag naar ${h(p.beslisser)}${p.beslisserBron === 'receptie' ? ' <span class="meta">(genoemd door de receptie)</span>' : ''}</div>`;
-  return `<div class="sk-route"><b>Via receptie:</b> vraag wie over het inhuren van mensen in de ${p.sector === 'logistiek' ? 'logistiek' : 'productie'} gaat. Niet pitchen, naam noteren.</div>`;
+/* Wat de Leadradar per bedrijf laat zien (contactpersoon, "Wie je zoekt",
+   openingszin, eerste mail) staat nu ook hier (Daan, 17 dec 2026). Zonder
+   radartekst krijg je een standaard openingszin voor de receptie. */
+function belinfo(p){
+  for(const r of p.radar){
+    const c = api.concepten ? api.concepten(r) : {};
+    if(c && (c.opener || c.contactprofiel || c.mail))
+      return {zoek:String(c.contactprofiel||'').trim(), opener:String(c.opener||'').trim(), mail:String(c.mail||'').trim()};
+  }
+  return {zoek:'', opener:'', mail:''};
+}
+function standaardOpener(p){
+  const ik = String(CRM.me()||'').trim().split(/\s+/)[0] || '';
+  const vak = p.sector === 'logistiek' ? 'het magazijn' : p.sector === 'kassen' ? 'de kas' : 'de productie';
+  const naar = p.beslisser ? p.beslisser.replace(/\s*\(.*\)\s*$/, '') : '';
+  return naar
+    ? `Goedemorgen, u spreekt met ${ik} van Ploeggenoten. Ik zou graag ${naar} even spreken. Het gaat over mensen voor ${vak}.`
+    : `Goedemorgen, u spreekt met ${ik} van Ploeggenoten. Wie gaat er bij jullie over het inhuren van mensen voor ${vak}? Dan noteer ik even de naam.`;
+}
+function belinfoHTML(p){
+  const c = p.contact, bi = belinfo(p);
+  const blokken = [];
+  if(c && c.naam){
+    const links = [
+      c.telefoon ? `<a href="${h(telHref(c.telefoon))}">${h(c.telefoon)}</a>` : '',
+      c.email ? `<a href="mailto:${h(c.email)}">${h(c.email)}</a>` : '',
+      /^https?:\/\//i.test(c.linkedin||'') ? `<a href="${h(c.linkedin)}" target="_blank" rel="noopener">LinkedIn ↗</a>` : ''
+    ].filter(Boolean).join(' · ');
+    blokken.push(`<div class="sk-iblok"><div class="sk-ilbl">Contactpersoon${c.telefoon ? ': bel direct' : ': vraag naar'}</div>
+      <div><b>${h(c.naam)}</b>${c.functie ? ', ' + h(c.functie) : ''}</div>${links ? `<div class="meta">${links}</div>` : ''}</div>`);
+  } else if(p.beslisser){
+    blokken.push(`<div class="sk-iblok"><div class="sk-ilbl">Vraag naar</div>
+      <div><b>${h(p.beslisser)}</b> <span class="meta">genoemd door de receptie</span></div></div>`);
+  } else {
+    blokken.push(`<div class="sk-iblok"><div class="sk-ilbl">Contactpersoon</div>
+      <div>Nog onbekend. Vraag de receptie wie over inhuur gaat. Niet pitchen, naam noteren.</div></div>`);
+  }
+  if(bi.zoek) blokken.push(`<div class="sk-iblok"><div class="sk-ilbl">Wie je zoekt</div><div>${h(bi.zoek)}</div></div>`);
+  const opener = bi.opener || standaardOpener(p);
+  blokken.push(`<div class="sk-iblok"><div class="sk-ilbl">Openingszin${bi.opener ? '' : ' (standaard)'}
+      <button type="button" class="sk-kopie" data-skkopie="opener" data-skid="${h(p.id)}">Kopieer</button></div>
+    <div class="sk-itekst">${h(opener)}</div></div>`);
+  if(bi.mail) blokken.push(`<details class="sk-iblok"><summary class="sk-ilbl">Eerste mail
+      <button type="button" class="sk-kopie" data-skkopie="mail" data-skid="${h(p.id)}">Kopieer</button></summary>
+    <div class="sk-itekst">${h(bi.mail)}</div></details>`);
+  return `<div class="sk-info">${blokken.join('')}</div>`;
+}
+
+function werkwijze(){
+  const st = dagStand();
+  const doel = st.doel || 20;
+  CRM.modal.open(`
+    <div class="modal-h"><div class="h2">Werkwijze: het belblok</div></div>
+    <div class="modal-b sk-ww">
+      <p><b>Elke werkdag ${doel} belletjes per persoon. Dat is de lat: haal je ze niet, dan is de dag niet geslaagd.</b></p>
+      <ol>
+        <li><b>Plan het belblok vast in je agenda.</b> Bijvoorbeeld 9:00–10:30. Telefoon aan, mail en WhatsApp dicht.</li>
+        <li><b>Kies je gebied.</b> Schuif de kaart naar je eigen gebied (spreek met elkaar af wie waar belt) en druk op <b>▶ Start belblok</b>.</li>
+        <li><b>Bel wat bovenaan staat.</b> Je krijgt één bedrijf tegelijk, in de goede volgorde: eerst opvolgingen, dan bedrijven met een bekende contactpersoon, dan wie nu werft, dan wie nog nooit gebeld is.</li>
+        <li><b>Lees voor je belt:</b> de contactpersoon (bel direct, of vraag naar), en de openingszin.</li>
+        <li><b>Krijg je de receptie?</b> Niet pitchen. Vraag wie over het inhuren van mensen gaat en vul die naam in. De volgende keer staat er "Vraag naar …".</li>
+        <li><b>Leg de uitkomst vast</b> met "Gebeld: uitkomst". Het CRM zet zelf de opvolging klaar (geen gehoor: over 2 dagen opnieuw, maximaal 3 keer). Daarna staat het volgende bedrijf er.</li>
+        <li><b>Bij ${doel}</b> staat er "✓ Belblok af". Door bellen mag altijd.</li>
+      </ol>
+      <p class="meta">Overslaan zet een bedrijf alleen voor dit belblok opzij; het telt niet mee. Is een bedrijf niets voor ons, kies dan in de popup op de kaart "Niet relevant".</p>
+    </div>
+    <div class="modal-f"><button class="btn" data-mclose>Duidelijk</button></div>`);
 }
 
 function popupHTML(p){
@@ -897,7 +1068,7 @@ function popupHTML(p){
     ${p.opvolg ? `<div class="sk-opv">Opvolging ${h(CRM.fmtDateShort ? CRM.fmtDateShort(p.taak.datum) : p.taak.datum)}: ${h(p.taak.tekst||'')}</div>` : ''}
     ${p.werftNu ? `<div class="sk-werft">Werft nu${p.vacatures ? `: ${p.vacatures} vacature${p.vacatures===1?'':'s'}` : ''}${p.functies ? ` — ${h(p.functies)}` : ''}${
       veilig ? ` <a href="${h(veilig)}" target="_blank" rel="noopener">vacature ↗</a>` : ''}</div>` : ''}
-    ${routeHTML(p)}
+    ${belinfoHTML(p)}
     <div class="meta">${dotHTML(p.bel)} ${h(laatstTekst(p))}</div>
     ${nk ? `<div class="meta">${nk} beschikbare kandida${nk===1?'at':'ten'} binnen 15 km: bel met een kandidaat in de hand.</div>` : ''}
     <div class="sk-pknoppen">${knoppen(p, false)}</div>
@@ -971,6 +1142,14 @@ function bindActies(root){
       ververs();
     }
   });
+  CRM.$$('[data-skkopie]', root).forEach(b => b.onclick = async e => {
+    e.preventDefault(); e.stopPropagation();
+    const p = vind(b.dataset.skid); if(!p) return;
+    const bi = belinfo(p);
+    const tekst = b.dataset.skkopie === 'mail' ? bi.mail : (bi.opener || standaardOpener(p));
+    const ok = api.kopieer ? await api.kopieer(tekst) : false;
+    CRM.toast(ok ? 'Gekopieerd' : 'Kopiëren lukte niet — selecteer de tekst zelf', ok ? 'ok' : 'err');
+  });
   CRM.$$('[data-skfocus]', root).forEach(b => b.onclick = () => {
     const [lat, lng] = b.dataset.skfocus.split(',').map(Number);
     F.focus = {ll:[lat, lng], naam:b.dataset.skfocusnaam, km:15};
@@ -996,6 +1175,7 @@ function bindBalk(el){
   const zoek = el.querySelector('#sk_zoek');
   zoek.oninput = CRM.debounce(() => { F.zoek = zoek.value; bewaarF(); teken(); }, 220);
   CRM.$$('#sk_mob button', el).forEach(b => b.onclick = () => wisselMob(b.dataset.m));
+  el.querySelector('#sk_werkwijze').onclick = werkwijze;
   CRM.$$('#sk_straal button', el).forEach(b => b.onclick = () => {
     F.straal = Number(b.dataset.s); F.focus = null; bewaarF();
     CRM.$$('#sk_straal button', el).forEach(x => x.classList.toggle('on', x === b));
